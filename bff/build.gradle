@@ -31,6 +31,8 @@ dependencies {
     implementation platform('software.amazon.awssdk:bom:2.25.19')
     implementation 'software.amazon.awssdk:lambda'
     implementation 'software.amazon.awssdk:sns'
+    implementation 'software.amazon.awssdk:dynamodb'
+    implementation 'software.amazon.awssdk:dynamodb-enhanced'
 
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
