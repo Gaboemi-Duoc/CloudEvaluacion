@@ -10,19 +10,18 @@ env:
   APP_DIR: /home/ec2-user/cloud-evaluacion
 
 jobs:
-  build-and-deploy:
+  # ==========================================
+  # 1. BUILD Y PUSH DEL BFF (SPRING BOOT)
+  # ==========================================
+  build-bff:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # ==========================================
-      # 1. BUILD Y PUSH DEL BFF (SPRING BOOT)
-      # ==========================================
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
@@ -52,14 +51,29 @@ jobs:
           push: true
           tags: ${{ env.REGISTRY }}/gaboemi-duoc/cloudevaluacion:latest
 
-      # ==========================================
-      # 2. BUILD Y PUSH DE LOS CONSUMIDORES KAFKA
-      # ==========================================
-      # Usamos una matriz para compilar los 3 servicios Node.js en paralelo
-      - name: Build and push Consumers
-        strategy:
-          matrix:
-            consumer: [consumer-payments, consumer-notifications, consumer-analytics]
+  # ==========================================
+  # 2. BUILD Y PUSH DE LOS CONSUMIDORES KAFKA
+  # ==========================================
+  build-consumers:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        consumer: [consumer-payments, consumer-notifications, consumer-analytics]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Consumer
         uses: docker/build-push-action@v5
         with:
           context: ./kafka/${{ matrix.consumer }}
@@ -67,9 +81,16 @@ jobs:
           push: true
           tags: ${{ env.REGISTRY }}/gaboemi-duoc/${{ matrix.consumer }}:latest
 
-      # ==========================================
-      # 3. PREPARAR Y DESPLEGAR EN EC2
-      # ==========================================
+  # ==========================================
+  # 3. DESPLEGAR EN EC2
+  # ==========================================
+  deploy:
+    needs: [build-bff, build-consumers] # <-- Espera a que terminen los dos jobs anteriores
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: Ensure app dir on EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -78,8 +99,6 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           script: mkdir -p ${{ env.APP_DIR }}
 
-      # Copiamos SOLO los archivos necesarios para el despliegue
-      # (docker-compose.yml y el script de inicialización de tópicos si lo usas)
       - name: Copy compose and scripts to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
@@ -157,7 +176,7 @@ jobs:
               # Levanta los contenedores actualizados
               docker compose up -d --remove-orphans
               
-              # Limpieza de imagenes huerfanas (opcional, para no llenar el disco)
+              # Limpieza de imagenes huerfanas
               docker image prune -f
             "
 
