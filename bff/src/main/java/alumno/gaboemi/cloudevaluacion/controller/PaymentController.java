@@ -46,17 +46,62 @@ public class PaymentController {
     }
 
     private PaymentResponse mapItemToDto(Map<String, AttributeValue> item) {
+        // 1. ID del pago
+        String id = item.containsKey("id") && item.get("id").s() != null ? item.get("id").s() : "";
+
+        // 2. Course ID (Soporta Número, String o ausencia del campo)
+        long courseId = 0L;
+        AttributeValue cid = item.get("course_id");
+        if (cid != null) {
+            if (cid.n() != null) {
+                courseId = Long.parseLong(cid.n());
+            } else if (cid.s() != null && !cid.s().isEmpty()) {
+                courseId = Long.parseLong(cid.s());
+            }
+        }
+
+        // 3. Course Name
+        String courseName = item.containsKey("course_name") && item.get("course_name").s() != null 
+                            ? item.get("course_name").s() : "Curso Desconocido";
+
+        // 4. Student ID
+        String studentId = item.containsKey("student_id") && item.get("student_id").s() != null 
+                           ? item.get("student_id").s() : "";
+
+        // 5. Amount (Soporta Número, String o ausencia del campo)
+        int amount = 0;
+        AttributeValue amt = item.get("amount");
+        if (amt != null) {
+            if (amt.n() != null) {
+                amount = Integer.parseInt(amt.n());
+            } else if (amt.s() != null && !amt.s().isEmpty()) {
+                amount = Integer.parseInt(amt.s());
+            }
+        }
+
+        // 6. Otros campos con valores por defecto seguros
+        String currency = item.containsKey("currency") && item.get("currency").s() != null 
+                          ? item.get("currency").s() : "CLP";
+        String status = item.containsKey("status") && item.get("status").s() != null 
+                        ? item.get("status").s() : "pending";
+        String failureReason = item.containsKey("failure_reason") && item.get("failure_reason").s() != null 
+                               ? item.get("failure_reason").s() : null;
+        String createdAtStr = item.containsKey("created_at") && item.get("created_at").s() != null 
+                              ? item.get("created_at").s() : Instant.now().toString();
+        String updatedAtStr = item.containsKey("updated_at") && item.get("updated_at").s() != null 
+                              ? item.get("updated_at").s() : createdAtStr;
+
         return new PaymentResponse(
-                item.get("id").s(),
-                Long.parseLong(item.get("course_id").n()),
-                item.get("course_name").s(),
-                item.get("student_id").s(),
-                Integer.parseInt(item.get("amount").n()), // <-- CORREGIDO: era amount_
-                item.get("currency").s(),
-                item.get("status").s(),
-                item.containsKey("failure_reason") ? item.get("failure_reason").s() : null,
-                Instant.parse(item.get("created_at").s()),
-                Instant.parse(item.get("updated_at").s())
+                id,
+                courseId,
+                courseName,
+                studentId,
+                amount,
+                currency,
+                status,
+                failureReason,
+                Instant.parse(createdAtStr),
+                Instant.parse(updatedAtStr)
         );
     }
 
