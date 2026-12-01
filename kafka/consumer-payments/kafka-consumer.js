@@ -1,15 +1,16 @@
 const { Kafka } = require("kafkajs");
 const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
 const { DynamoDBDocumentClient, PutCommand, UpdateCommand } = require("@aws-sdk/lib-dynamodb");
+const { SNSClient, PublishCommand } = require("@aws-sdk/client-sns"); // <-- Importamos SNS
 
 const SERVICE_NAME = process.env.SERVICE_NAME || "consumer-payments";
 const dynamoClient = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
 const docClient = DynamoDBDocumentClient.from(dynamoClient);
+const snsClient = new SNSClient({ region: process.env.AWS_REGION || "us-east-1" }); // <-- Cliente SNS
 
 const KAFKA_BOOTSTRAP_SERVERS = process.env.KAFKA_BOOTSTRAP_SERVERS || "kafka:9092";
 const KAFKA_GROUP_ID = process.env.KAFKA_GROUP_ID || "payments";
 const KAFKA_TOPIC = process.env.KAFKA_TOPIC || "payment.initiated";
-
 const TABLE_NAME = "PaymentsTable";
 
 function log(msg) {
@@ -51,7 +52,27 @@ async function connectWithRetry() {
             // 2. SIMULAR RETRASO DEL BANCO
             await new Promise(resolve => setTimeout(resolve, 2000));
 
-            // 3. ACTUALIZAR A "COMPLETED"
+            // 3. PUBLICAR EN SNS PARA QUE LA LAMBDA INSCRIBA AL ALUMNO
+            log(`Publicando evento de inscripción a SNS para ${event.studentId}...`);
+            
+            await snsClient.send(new PublishCommand({
+              TopicArn: process.env.SNS_TOPIC_ARN,
+              Message: JSON.stringify({
+                action: "STUDENT_ENROLL", // <-- Acción que ya entiende tu lambda-enrollment-service
+                data: { 
+                  courseId: event.courseId, 
+                  studentId: event.studentId 
+                }
+              }),
+              MessageAttributes: { // <-- Vital para el filtro SNS
+                "action": {
+                  DataType: "String",
+                  StringValue: "STUDENT_ENROLL"
+                }
+              }
+            }));
+
+            // 4. ACTUALIZAR A "COMPLETED" EN DYNAMODB
             await docClient.send(new UpdateCommand({
               TableName: TABLE_NAME,
               Key: { id: event.paymentId },
@@ -63,12 +84,11 @@ async function connectWithRetry() {
               }
             }));
 
-            log(`Pago ${event.paymentId} completado con éxito.`);
+            log(`Pago ${event.paymentId} completado e inscripción delegada a Lambda.`);
 
           } catch (err) {
             log(`Error procesando pago ${event.paymentId}: ${err.message}`);
             
-            // Actualizar a fallido
             await docClient.send(new UpdateCommand({
               TableName: TABLE_NAME,
               Key: { id: event.paymentId },

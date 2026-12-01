@@ -78,7 +78,7 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN}
-      DB_URL: ${DB_URL}
+      SNS_TOPIC_ARN: ${SNS_TOPIC_ARN}
     depends_on:
       kafka:
         condition: service_healthy
