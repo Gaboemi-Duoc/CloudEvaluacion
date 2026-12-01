@@ -10,8 +10,7 @@ import org.springframework.kafka.config.TopicBuilder;
 public class KafkaTopicConfig {
 
     @Bean
-    public NewTopic commandsTopic(@Value("${app.kafka.topic.commands}") String name) {
-        // 3 partitions => up to 3 concurrent Lambda invocations for this topic
+    public NewTopic paymentInitiatedTopic(@Value("${app.kafka.topic.payments}") String name) {
         return TopicBuilder.name(name)
                 .partitions(3)
                 .replicas(1)

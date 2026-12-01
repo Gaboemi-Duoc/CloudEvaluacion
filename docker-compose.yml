@@ -1,9 +1,10 @@
 services:
+  # ------------------- Kafka (KRaft, sin Zookeeper) -------------------
   kafka:
     image: bitnami/kafka:3.9
     container_name: kafka
     ports:
-      - "29092:29092"          # host-published listener; used by Lambda via EC2 private IP
+      - "29092:29092"                     # acceso externo (debugging)
     environment:
       KAFKA_CFG_NODE_ID: 1
       KAFKA_CFG_PROCESS_ROLES: broker,controller
@@ -13,7 +14,7 @@ services:
       KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CFG_INTER_BROKER_LISTENER_NAME: INTERNAL
-      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
     healthcheck:
       test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1"]
       interval: 10s
@@ -21,6 +22,23 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # ------------------- Kafka UI ---------------------------------------
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    ports:
+      - "8084:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_METRICS_PORT: 9997
+      DYNAMIC_CONFIG_ENABLED: true
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ------------------- BFF (Spring Boot Producer) ---------------------
   cloud-evaluacion:
     image: ghcr.io/gaboemi-duoc/cloudevaluacion:latest
     container_name: cloud-evaluacion
@@ -28,15 +46,62 @@ services:
       - "80:8080"
     environment:
       PORT: 8080
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092        # <-- same compose network
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PUBLIC_HOST_URL: ${PUBLIC_HOST_URL}
       API_GATEWAY_SECRET: ${API_GATEWAY_SECRET}
       COGNITO_ISSUER_URI: ${COGNITO_ISSUER_URI}
       DB_URL: ${DB_URL}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
-      # SNS_TOPIC_ARN is gone
     depends_on:
       kafka:
         condition: service_healthy
     restart: unless-stopped
+
+  # ------------------- Consumidores Node.js ---------------------------
+  consumer-payments:
+    build: ghcr.io/gaboemi-duoc/consumer-payments:latest
+    container_name: consumer-payments
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      cloud-evaluacion:
+        condition: service_started
+    restart: unless-stopped
+
+  consumer-notifications:
+    build: ghcr.io/gaboemi-duoc/consumer-notifications:latest
+    container_name: consumer-notifications
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_GROUP_ID: "NotificacionesTable"
+      KAFKA_TOPIC: "payment.initiated"
+      NOTIFICATION_API_KEY: ${NOTIFICATION_API_KEY}
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  consumer-analytics:
+    build: ghcr.io/gaboemi-duoc/consumer-analytics:latest
+    container_name: consumer-analytics
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  kafka_data:
