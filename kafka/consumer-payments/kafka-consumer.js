@@ -40,8 +40,8 @@ async function connectWithRetry() {
                 course_id: event.courseId.toString(),
                 course_name: event.courseName,
                 student_id: event.studentId,
-                amount_cents: event.amountCents,
-                currency: "USD",
+                amount: event.amount,
+                currency: "CLP",
                 status: "pending",
                 created_at: event.createdAt,
                 updated_at: event.createdAt

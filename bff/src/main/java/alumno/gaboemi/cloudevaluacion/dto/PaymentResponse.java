@@ -15,8 +15,8 @@ public record PaymentResponse(
     @JsonProperty("student_id")
     String studentId,
     
-    @JsonProperty("amount_cents")
-    Integer amountCents,
+    @JsonProperty("amount")
+    Integer amount,
     
     String currency,
     String status,

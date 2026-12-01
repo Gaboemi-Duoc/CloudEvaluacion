@@ -51,7 +51,7 @@ public class PaymentController {
                 Long.parseLong(item.get("course_id").n()),
                 item.get("course_name").s(),
                 item.get("student_id").s(),
-                Integer.parseInt(item.get("amount_cents").n()),
+                Integer.parseInt(item.get("amount_").n()),
                 item.get("currency").s(),
                 item.get("status").s(),
                 item.containsKey("failure_reason") ? item.get("failure_reason").s() : null,
@@ -72,7 +72,7 @@ public class PaymentController {
         // Parsear la respuesta de la Lambda con JsonMapper (Jackson 3)
         JsonNode courseData = jsonMapper.readTree(lambdaResponse.getBody());
         String courseName = courseData.get("name").asString();
-        Integer priceCents = courseData.get("price_cents").asInt();
+        Integer price = courseData.get("price_").asInt();
 
         // 2. Generar UUID y publicar en Kafka
         String paymentId = UUID.randomUUID().toString();
@@ -84,14 +84,14 @@ public class PaymentController {
                 "courseId", id,
                 "courseName", courseName,
                 "studentId", studentId,
-                "amountCents", priceCents,
+                "amount", price,
                 "createdAt", now
         ));
         kafkaTemplate.send(topicName, paymentId, event);
 
         // 3. Devolver un DTO simulado (pending) para que el frontend empiece el polling
         PaymentResponse response = new PaymentResponse(
-                paymentId, id, courseName, studentId, priceCents, "USD", "pending", 
+                paymentId, id, courseName, studentId, price, "CLP", "pending", 
                 null, Instant.parse(now), Instant.parse(now)
         );
         

@@ -31,7 +31,7 @@ async function startKafkaConsumer() {
                             courseId: event.courseId.toString(),
                             courseName: event.courseName, // <-- Guardamos el nombre del curso
                             studentId: event.studentId,
-                            amountCents: event.amountCents,
+                            amount: event.amount,
                             createdAt: event.createdAt,   // <-- Guardamos la fecha original
                             processedAt: new Date().toISOString()
                         }

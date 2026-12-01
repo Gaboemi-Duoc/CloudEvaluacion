@@ -52,7 +52,7 @@ async function connectWithRetry() {
           // ==========================================
           try {
             // Usamos los datos enriquecidos del evento
-            const text = `💰 Nuevo pago registrado: ${eventData.studentId} compró "${eventData.courseName}" por $${(eventData.amountCents / 100).toFixed(2)} USD.`;
+            const text = `💰 Nuevo pago registrado: ${eventData.studentId} compró "${eventData.courseName}" por $${(eventData.amount).toFixed(2)} CLP.`;
             
             const response = await fetch('https://172-233-15-71.ip.linodeusercontent.com/api/saas/notices', {
                 method: 'POST',
