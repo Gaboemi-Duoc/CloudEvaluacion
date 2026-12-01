@@ -64,10 +64,10 @@ public class PaymentController {
 
         // 1. Obtener datos del curso de Supabase (PostgreSQL)
         Map<String, Object> course = jdbcTemplate.queryForMap(
-                "SELECT name, price_cents FROM courses WHERE id = ?", id);
+                "SELECT name, price FROM courses WHERE id = ?", id);
         
         String courseName = (String) course.get("name");
-        Integer priceCents = (Integer) course.get("price_cents");
+        Integer price = (Integer) course.get("price");
 
         // 2. Generar UUID y publicar en Kafka (Sin guardar en DynamoDB)
         String paymentId = UUID.randomUUID().toString();
@@ -78,14 +78,14 @@ public class PaymentController {
                 "courseId", id,
                 "courseName", courseName, // Pasamos el nombre para que el consumer no tenga que buscarlo
                 "studentId", studentId,
-                "amountCents", priceCents,
+                "amountCents", price,
                 "createdAt", now
         ));
         kafkaTemplate.send(topicName, paymentId, event);
 
         // 3. Devolver un DTO simulado (pending) para que el frontend empiece el polling
         PaymentResponse response = new PaymentResponse(
-                paymentId, id, courseName, studentId, priceCents, "USD", "pending", 
+                paymentId, id, courseName, studentId, price, "USD", "pending", 
                 null, Instant.parse(now), Instant.parse(now)
         );
         
