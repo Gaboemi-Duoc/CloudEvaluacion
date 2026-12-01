@@ -2,8 +2,8 @@ package alumno.gaboemi.cloudevaluacion.controller;
 
 import alumno.gaboemi.cloudevaluacion.client.AwsLambdaClient;
 import alumno.gaboemi.cloudevaluacion.dto.PaymentResponse;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;           // <-- Jackson 3
+import tools.jackson.databind.json.JsonMapper;    // <-- Jackson 3
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -22,9 +22,9 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/student")
 public class PaymentController {
 
-    private final AwsLambdaClient lambda; // <-- Usamos la Lambda en vez de JDBC
+    private final AwsLambdaClient lambda; 
     private final KafkaTemplate<String, String> kafkaTemplate;
-    private final ObjectMapper objectMapper; // Spring lo inyecta automáticamente
+    private final JsonMapper jsonMapper; // <-- Inyectamos JsonMapper
     private final DynamoDbClient dynamoDbClient;
     private final String topicName;
 
@@ -33,12 +33,12 @@ public class PaymentController {
     public PaymentController(
             AwsLambdaClient lambda,
             KafkaTemplate<String, String> kafkaTemplate,
-            ObjectMapper objectMapper,
+            JsonMapper jsonMapper, // <-- Inyectamos JsonMapper por constructor
             @Value("${app.kafka.topic.payments}") String topicName,
             @Value("${aws.region}") String awsRegion) {
         this.lambda = lambda;
         this.kafkaTemplate = kafkaTemplate;
-        this.objectMapper = objectMapper;
+        this.jsonMapper = jsonMapper;
         this.topicName = topicName;
         this.dynamoDbClient = DynamoDbClient.builder()
                 .region(Region.of(awsRegion))
@@ -65,20 +65,21 @@ public class PaymentController {
                                                            @AuthenticationPrincipal Jwt jwt) throws Exception {
         String studentId = jwt.getClaimAsString("email");
 
-        // 1. Obtener datos del curso llamando a la Lambda correspondiente
+        // 1. Obtener datos del curso llamando a la Lambda
         ResponseEntity<String> lambdaResponse = lambda.invoke("lambda-course-service", 
                 Map.of("action", "ADMIN_GET_COURSE", "courseId", id));
         
-        // Parsear la respuesta de la Lambda (que devuelve un JSON con el curso)
-        JsonNode courseData = objectMapper.readTree(lambdaResponse.getBody());
-        String courseName = courseData.get("name").asText();
+        // Parsear la respuesta de la Lambda con JsonMapper (Jackson 3)
+        JsonNode courseData = jsonMapper.readTree(lambdaResponse.getBody());
+        String courseName = courseData.get("name").asString();
         Integer priceCents = courseData.get("price_cents").asInt();
 
         // 2. Generar UUID y publicar en Kafka
         String paymentId = UUID.randomUUID().toString();
         String now = Instant.now().toString();
 
-        String event = objectMapper.writeValueAsString(Map.of(
+        // Convertir a JSON con JsonMapper
+        String event = jsonMapper.writeValueAsString(Map.of(
                 "paymentId", paymentId,
                 "courseId", id,
                 "courseName", courseName,
