@@ -24,7 +24,7 @@ public class PaymentController {
 
     private final AwsLambdaClient lambda; 
     private final KafkaTemplate<String, String> kafkaTemplate;
-    private final JsonMapper jsonMapper; // <-- Inyectamos JsonMapper
+    private final JsonMapper jsonMapper;
     private final DynamoDbClient dynamoDbClient;
     private final String topicName;
 
@@ -33,7 +33,7 @@ public class PaymentController {
     public PaymentController(
             AwsLambdaClient lambda,
             KafkaTemplate<String, String> kafkaTemplate,
-            JsonMapper jsonMapper, // <-- Inyectamos JsonMapper por constructor
+            JsonMapper jsonMapper,
             @Value("${app.kafka.topic.payments}") String topicName,
             @Value("${aws.region}") String awsRegion) {
         this.lambda = lambda;
@@ -51,7 +51,7 @@ public class PaymentController {
                 Long.parseLong(item.get("course_id").n()),
                 item.get("course_name").s(),
                 item.get("student_id").s(),
-                Integer.parseInt(item.get("amount_").n()),
+                Integer.parseInt(item.get("amount").n()), // <-- CORREGIDO: era amount_
                 item.get("currency").s(),
                 item.get("status").s(),
                 item.containsKey("failure_reason") ? item.get("failure_reason").s() : null,
@@ -69,27 +69,28 @@ public class PaymentController {
         ResponseEntity<String> lambdaResponse = lambda.invoke("lambda-course-service", 
                 Map.of("action", "ADMIN_GET_COURSE", "courseId", id));
         
-        // Parsear la respuesta de la Lambda con JsonMapper (Jackson 3)
+        // Parsear la respuesta de la Lambda con JsonMapper
         JsonNode courseData = jsonMapper.readTree(lambdaResponse.getBody());
         String courseName = courseData.get("name").asString();
-        Integer price = courseData.get("price_").asInt();
+        
+        // CORREGIDO: era price_. Además usamos path() y asInt(0) para evitar NPE si es null
+        Integer price = courseData.path("price").asInt(0);
 
         // 2. Generar UUID y publicar en Kafka
         String paymentId = UUID.randomUUID().toString();
         String now = Instant.now().toString();
 
-        // Convertir a JSON con JsonMapper
         String event = jsonMapper.writeValueAsString(Map.of(
                 "paymentId", paymentId,
                 "courseId", id,
                 "courseName", courseName,
                 "studentId", studentId,
-                "amount", price,
+                "amount", price, // <-- Ya está en CLP directo
                 "createdAt", now
         ));
         kafkaTemplate.send(topicName, paymentId, event);
 
-        // 3. Devolver un DTO simulado (pending) para que el frontend empiece el polling
+        // 3. Devolver un DTO simulado (pending)
         PaymentResponse response = new PaymentResponse(
                 paymentId, id, courseName, studentId, price, "CLP", "pending", 
                 null, Instant.parse(now), Instant.parse(now)

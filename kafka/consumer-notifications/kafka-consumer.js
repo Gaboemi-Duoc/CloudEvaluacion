@@ -1,7 +1,6 @@
 const { Kafka } = require("kafkajs");
 const { DynamoDBClient, PutItemCommand } = require("@aws-sdk/client-dynamodb");
 
-// Desactiva validación TLS por el certificado expirado del servidor Linode
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 const SERVICE_NAME = process.env.SERVICE_NAME || "consumer-notificaciones";
@@ -12,7 +11,6 @@ const KAFKA_BOOTSTRAP_SERVERS = process.env.KAFKA_BOOTSTRAP_SERVERS || "kafka:90
 const KAFKA_GROUP_ID = process.env.KAFKA_GROUP_ID || "notificaciones";
 const KAFKA_TOPIC = process.env.KAFKA_TOPIC || "payment.initiated";
 
-// Nombre de la tabla en DynamoDB (puede ser el mismo que el GROUP_ID o uno fijo)
 const DYNAMO_TABLE_NAME = process.env.DYNAMO_TABLE_NAME || "NotificacionesTable";
 
 function log(msg) {
@@ -51,8 +49,8 @@ async function connectWithRetry() {
           // 1. ENVIAR NOTIFICACIÓN (Llamada HTTP)
           // ==========================================
           try {
-            // Usamos los datos enriquecidos del evento
-            const text = `💰 Nuevo pago registrado: ${eventData.studentId} compró "${eventData.courseName}" por $${(eventData.amount).toFixed(2)} CLP.`;
+            // CORREGIDO: Quitamos .toFixed(2) ya que CLP no tiene decimales
+            const text = `💰 Nuevo pago registrado: ${eventData.studentId} compró "${eventData.courseName}" por $${eventData.amount} CLP.`;
             
             const response = await fetch('https://172-233-15-71.ip.linodeusercontent.com/api/saas/notices', {
                 method: 'POST',
@@ -70,8 +68,6 @@ async function connectWithRetry() {
             notificationSuccess = true;
           } catch (err) {
             log(`ADVERTENCIA: Falló el envío HTTP: ${err.message}`);
-            // Al no lanzar el error, evitamos que Kafka bloquee la cola y reintente infinitamente 
-            // si el servidor de Linode está caído. Pero guardamos el estado de fallo.
           }
 
           // ==========================================
@@ -86,10 +82,9 @@ async function connectWithRetry() {
               studentId: { S: eventData.studentId },
               courseName: { S: eventData.courseName },
               mensajeCompleto: { S: rawMessage },
-              enviadoExitosamente: { BOOL: notificationSuccess }, // <-- Guardamos si se envió o no
+              enviadoExitosamente: { BOOL: notificationSuccess },
               fecha: { S: new Date().toISOString() },
             },
-            // Idempotencia: si Kafka reintenta el mensaje (ej. reinicio de pod), no duplicamos la fila
             ConditionExpression: "attribute_not_exists(PK)",
           };
 
