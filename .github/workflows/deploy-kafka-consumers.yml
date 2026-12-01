@@ -1,0 +1,58 @@
+
+name: Deploy Kafka Consumers
+
+on:
+  push:
+    branches:
+      - feature/kafka
+    paths:
+      - "kafka/**"
+      - ".github/workflows/deploy-kafka-consumers.yml"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install and validate
+        working-directory: kafka
+        run: |
+          npm ci
+          node --check consumer-lambda.js
+          node --check consumer-payment-a.js
+          node --check consumer-payment-b.js
+
+      - name: Copy consumers to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.KAFKA_HOST_IP }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "kafka/consumer-*.js,kafka/package.json,kafka/package-lock.json"
+          target: "/home/ec2-user/CloudEvaluacion-kafka/"
+          overwrite: true
+
+      - name: Install dependencies and restart
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.KAFKA_HOST_IP }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+            cd /home/ec2-user/CloudEvaluacion-kafka/kafka
+            npm ci --omit=dev
+            sudo systemctl restart cloudlambda-consumer-lambda
+            sudo systemctl restart cloudlambda-consumer-payment-a
+            sudo systemctl restart cloudlambda-consumer-payment-b
+            sudo systemctl is-active cloudlambda-consumer-lambda
+            sudo systemctl is-active cloudlambda-consumer-payment-a
+            sudo systemctl is-active cloudlambda-consumer-payment-b
