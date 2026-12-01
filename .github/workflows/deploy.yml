@@ -1,4 +1,3 @@
-
 name: Deploy to EC2 via GHCR
 
 on:
@@ -54,7 +53,22 @@ jobs:
           tags: ${{ env.REGISTRY }}/gaboemi-duoc/cloudevaluacion:latest
 
       # ==========================================
-      # 2. PREPARAR Y DESPLEGAR EN EC2
+      # 2. BUILD Y PUSH DE LOS CONSUMIDORES KAFKA
+      # ==========================================
+      # Usamos una matriz para compilar los 3 servicios Node.js en paralelo
+      - name: Build and push Consumers
+        strategy:
+          matrix:
+            consumer: [consumer-payments, consumer-notifications, consumer-analytics]
+        uses: docker/build-push-action@v5
+        with:
+          context: ./kafka/${{ matrix.consumer }}
+          file: ./kafka/${{ matrix.consumer }}/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/gaboemi-duoc/${{ matrix.consumer }}:latest
+
+      # ==========================================
+      # 3. PREPARAR Y DESPLEGAR EN EC2
       # ==========================================
       - name: Ensure app dir on EC2
         uses: appleboy/ssh-action@v1.0.3
@@ -64,7 +78,8 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           script: mkdir -p ${{ env.APP_DIR }}
 
-      # Copiamos los archivos necesarios para el despliegue
+      # Copiamos SOLO los archivos necesarios para el despliegue
+      # (docker-compose.yml y el script de inicialización de tópicos si lo usas)
       - name: Copy compose and scripts to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
@@ -82,11 +97,12 @@ jobs:
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
           port: 22
+          # Whitelist env vars for the remote shell
           envs: APP_DIR,GH_CR_PAT,GITHUB_ACTOR,REGISTRY,PUBLIC_HOST_URL,API_GATEWAY_SECRET,COGNITO_ISSUER_URI,AWS_REGION,AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,NOTIFICATION_API_KEY,DB_URL,DB_USER,DB_PASSWORD
           script: |
             set -e
 
-            # --- SWAP & DOCKER INSTALLATION ---
+            # --- SWAP & DOCKER INSTALLATION (Idempotent) ---
             if [ ! -f /swapfile ]; then
               sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
               sudo chmod 600 /swapfile
@@ -113,6 +129,7 @@ jobs:
 
             cd "$APP_DIR"
 
+            # Write .env file for docker-compose
             cat > .env <<EOF
             EC2_PRIVATE_IP=${EC2_PRIVATE_IP}
             PUBLIC_HOST_URL=${PUBLIC_HOST_URL}
@@ -133,10 +150,14 @@ jobs:
             sg docker -c "
               set -e
               echo '$GH_CR_PAT' | docker login $REGISTRY -u $GITHUB_ACTOR --password-stdin
-
+              
               cd $APP_DIR
+              # Descarga las nuevas imagenes desde GHCR
               docker compose pull
+              # Levanta los contenedores actualizados
               docker compose up -d --remove-orphans
+              
+              # Limpieza de imagenes huerfanas (opcional, para no llenar el disco)
               docker image prune -f
             "
 
@@ -144,9 +165,9 @@ jobs:
             bash kafka/init-topics.sh || true
 
             # --- STATUS ---
-            echo '--- Final Container Status ---'
+            echo "--- Final Container Status ---"
             sudo docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-
+            
         env:
           APP_DIR: ${{ env.APP_DIR }}
           GH_CR_PAT: ${{ secrets.GH_CR_PAT }}
