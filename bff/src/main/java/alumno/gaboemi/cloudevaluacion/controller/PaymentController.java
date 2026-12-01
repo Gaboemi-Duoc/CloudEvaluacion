@@ -2,8 +2,8 @@ package alumno.gaboemi.cloudevaluacion.controller;
 
 import alumno.gaboemi.cloudevaluacion.client.AwsLambdaClient;
 import alumno.gaboemi.cloudevaluacion.dto.PaymentResponse;
-import tools.jackson.databind.JsonNode;           // <-- Jackson 3
-import tools.jackson.databind.json.JsonMapper;    // <-- Jackson 3
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.kafka.core.KafkaTemplate;

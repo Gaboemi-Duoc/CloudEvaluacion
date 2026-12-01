@@ -85,7 +85,7 @@ jobs:
   # 3. DESPLEGAR EN EC2
   # ==========================================
   deploy:
-    needs: [build-bff, build-consumers] # <-- Espera a que terminen los dos jobs anteriores
+    needs: [build-bff, build-consumers]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -138,8 +138,20 @@ jobs:
               sudo usermod -aG docker ec2-user
             fi
 
+            # --- INSTALAR DOCKER COMPOSE (Amazon Linux 2023 Fix) ---
             if ! sudo docker compose version &> /dev/null; then
-              sudo dnf install -y docker-compose-plugin
+              echo "Installing Docker Compose plugin manually..."
+              # Crear el directorio para plugins de Docker
+              sudo mkdir -p /usr/local/lib/docker/cli-plugins
+              
+              # Descargar el binario oficial desde GitHub
+              sudo curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 -o /usr/local/lib/docker/cli-plugins/docker-compose
+              
+              # Dar permisos de ejecución
+              sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+              
+              # Verificar instalación
+              docker compose version
             fi
 
             # --- PREPARE .ENV ---
