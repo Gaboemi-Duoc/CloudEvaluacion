@@ -13,7 +13,8 @@ public class KafkaTopicConfig {
     public NewTopic paymentInitiatedTopic(@Value("${app.kafka.topic.payments}") String name) {
         return TopicBuilder.name(name)
                 .partitions(3)
-                .replicas(1)
+                .replicas(3)
                 .build();
     }
+
 }
