@@ -65,5 +65,11 @@ public class AdminCourseController {
     @GetMapping("/{id}/students")
     public ResponseEntity<String> students(@PathVariable Long id) {
         return lambda.invoke("lambda-enrollment-service", Map.of("action", "ADMIN_GET_STUDENTS", "courseId", id));
+    }   @PutMapping("/{id}/price")
+    
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ResponseEntity<String> updatePrice(@PathVariable Long id, @Valid @RequestBody UpdateCoursePriceRequest req) {
+        sns.publishEvent("ADMIN_UPDATE_COURSE_PRICE", Map.of("courseId", id, "price", req.price()));
+        return ResponseEntity.accepted().body("{\"message\":\"Course price update initiated\"}");
     }
 }
