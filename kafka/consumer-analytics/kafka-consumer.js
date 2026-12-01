@@ -28,7 +28,7 @@ async function startKafkaConsumer() {
                             PK: `PAYMENT#${event.paymentId}`,
                             SK: `EVENT#${message.offset}`,
                             paymentId: event.paymentId,
-                            courseId: event.courseId.toString(),
+                            courseId: event.courseId,
                             courseName: event.courseName, // <-- Guardamos el nombre del curso
                             studentId: event.studentId,
                             amount: event.amount,

@@ -37,7 +37,7 @@ async function connectWithRetry() {
               TableName: TABLE_NAME,
               Item: {
                 id: event.paymentId,
-                course_id: event.courseId.toString(),
+                course_id: event.courseId,
                 course_name: event.courseName,
                 student_id: event.studentId,
                 amount: event.amount,
