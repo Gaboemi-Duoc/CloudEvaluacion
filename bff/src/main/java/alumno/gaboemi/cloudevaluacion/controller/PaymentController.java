@@ -1,10 +1,11 @@
 package alumno.gaboemi.cloudevaluacion.controller;
 
+import alumno.gaboemi.cloudevaluacion.client.AwsLambdaClient;
 import alumno.gaboemi.cloudevaluacion.dto.PaymentResponse;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -21,21 +22,23 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/student")
 public class PaymentController {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AwsLambdaClient lambda; // <-- Usamos la Lambda en vez de JDBC
     private final KafkaTemplate<String, String> kafkaTemplate;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper; // Spring lo inyecta automáticamente
     private final DynamoDbClient dynamoDbClient;
     private final String topicName;
 
     private static final String TABLE_NAME = "PaymentsTable";
 
     public PaymentController(
-            JdbcTemplate jdbcTemplate, 
+            AwsLambdaClient lambda,
             KafkaTemplate<String, String> kafkaTemplate,
+            ObjectMapper objectMapper,
             @Value("${app.kafka.topic.payments}") String topicName,
             @Value("${aws.region}") String awsRegion) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.lambda = lambda;
         this.kafkaTemplate = kafkaTemplate;
+        this.objectMapper = objectMapper;
         this.topicName = topicName;
         this.dynamoDbClient = DynamoDbClient.builder()
                 .region(Region.of(awsRegion))
@@ -62,30 +65,32 @@ public class PaymentController {
                                                            @AuthenticationPrincipal Jwt jwt) throws Exception {
         String studentId = jwt.getClaimAsString("email");
 
-        // 1. Obtener datos del curso de Supabase (PostgreSQL)
-        Map<String, Object> course = jdbcTemplate.queryForMap(
-                "SELECT name, price FROM courses WHERE id = ?", id);
+        // 1. Obtener datos del curso llamando a la Lambda correspondiente
+        ResponseEntity<String> lambdaResponse = lambda.invoke("lambda-course-service", 
+                Map.of("action", "ADMIN_GET_COURSE", "courseId", id));
         
-        String courseName = (String) course.get("name");
-        Integer price = (Integer) course.get("price");
+        // Parsear la respuesta de la Lambda (que devuelve un JSON con el curso)
+        JsonNode courseData = objectMapper.readTree(lambdaResponse.getBody());
+        String courseName = courseData.get("name").asText();
+        Integer priceCents = courseData.get("price_cents").asInt();
 
-        // 2. Generar UUID y publicar en Kafka (Sin guardar en DynamoDB)
+        // 2. Generar UUID y publicar en Kafka
         String paymentId = UUID.randomUUID().toString();
         String now = Instant.now().toString();
 
         String event = objectMapper.writeValueAsString(Map.of(
                 "paymentId", paymentId,
                 "courseId", id,
-                "courseName", courseName, // Pasamos el nombre para que el consumer no tenga que buscarlo
+                "courseName", courseName,
                 "studentId", studentId,
-                "amountCents", price,
+                "amountCents", priceCents,
                 "createdAt", now
         ));
         kafkaTemplate.send(topicName, paymentId, event);
 
         // 3. Devolver un DTO simulado (pending) para que el frontend empiece el polling
         PaymentResponse response = new PaymentResponse(
-                paymentId, id, courseName, studentId, price, "USD", "pending", 
+                paymentId, id, courseName, studentId, priceCents, "USD", "pending", 
                 null, Instant.parse(now), Instant.parse(now)
         );
         
@@ -99,10 +104,7 @@ public class PaymentController {
                 .key(Map.of("id", AttributeValue.builder().s(paymentId).build()))
                 .build());
 
-        // Si el consumer aún no lo ha guardado, devolvemos un "pending" temporal.
-        if (!response.hasItem()) {
-            return ResponseEntity.notFound().build();
-        }
+        if (!response.hasItem()) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(mapItemToDto(response.item()));
     }
 
