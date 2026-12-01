@@ -99,13 +99,14 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           script: mkdir -p ${{ env.APP_DIR }}
 
-      - name: Copy compose and scripts to EC2
+      # Copiamos SOLO el docker-compose.yml (eliminamos init-topics.sh)
+      - name: Copy compose to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ vars.TARGET_HOST_IP }}
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: "docker-compose.yml,kafka/init-topics.sh"
+          source: "docker-compose.yml"
           target: ${{ env.APP_DIR }}
           overwrite: true
 
@@ -141,16 +142,9 @@ jobs:
             # --- INSTALAR DOCKER COMPOSE (Amazon Linux 2023 Fix) ---
             if ! sudo docker compose version &> /dev/null; then
               echo "Installing Docker Compose plugin manually..."
-              # Crear el directorio para plugins de Docker
               sudo mkdir -p /usr/local/lib/docker/cli-plugins
-              
-              # Descargar el binario oficial desde GitHub
               sudo curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 -o /usr/local/lib/docker/cli-plugins/docker-compose
-              
-              # Dar permisos de ejecución
               sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
-              
-              # Verificar instalación
               docker compose version
             fi
 
@@ -160,7 +154,6 @@ jobs:
 
             cd "$APP_DIR"
 
-            # Write .env file for docker-compose
             cat > .env <<EOF
             EC2_PRIVATE_IP=${EC2_PRIVATE_IP}
             PUBLIC_HOST_URL=${PUBLIC_HOST_URL}
@@ -175,25 +168,27 @@ jobs:
             DB_PASSWORD=${DB_PASSWORD}
             EOF
 
-            chmod +x kafka/init-topics.sh || true
-
             # --- PULL & RESTART STACK ---
             sg docker -c "
               set -e
               echo '$GH_CR_PAT' | docker login $REGISTRY -u $GITHUB_ACTOR --password-stdin
               
               cd $APP_DIR
+              
+              # Limpieza de contenedores previos para evitar conflictos de nombre
+              echo 'Cleaning up old containers...'
+              docker rm -f cloud-evaluacion || true
+              docker compose down --remove-orphans || true
+
               # Descarga las nuevas imagenes desde GHCR
               docker compose pull
+              
               # Levanta los contenedores actualizados
               docker compose up -d --remove-orphans
               
               # Limpieza de imagenes huerfanas
               docker image prune -f
             "
-
-            # --- INIT TOPICS ---
-            bash kafka/init-topics.sh || true
 
             # --- STATUS ---
             echo "--- Final Container Status ---"
