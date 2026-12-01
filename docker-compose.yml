@@ -108,6 +108,7 @@ services:
       PORT: 8080
       # String de conexión con los 3 brokers separados por coma
       KAFKA_BOOTSTRAP_SERVERS: kafka-1:9092,kafka-2:9092,kafka-3:9092
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka-1:9092,kafka-2:9092,kafka-3:9092
       PUBLIC_HOST_URL: ${PUBLIC_HOST_URL}
       API_GATEWAY_SECRET: ${API_GATEWAY_SECRET}
       COGNITO_ISSUER_URI: ${COGNITO_ISSUER_URI}
