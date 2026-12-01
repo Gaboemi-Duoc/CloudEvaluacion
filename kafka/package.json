@@ -1,5 +1,15 @@
 {
+  "name": "cloudlambda-kafka-consumers",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kafka consumers for CloudLambda",
+  "scripts": {
+    "consumer:lambda": "node consumer-lambda.js",
+    "consumer:payment-a": "node consumer-payment-a.js",
+    "consumer:payment-b": "node consumer-payment-b.js"
+  },
   "dependencies": {
+    "@aws-sdk/client-lambda": "^3.900.0",
     "kafkajs": "^2.2.4"
   }
 }
