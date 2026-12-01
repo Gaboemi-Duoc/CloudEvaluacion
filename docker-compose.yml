@@ -135,7 +135,7 @@ services:
     container_name: consumer-payments
     environment:
       PORT: 8082
-      KAFKA_BOOTSTRAP_SERVERS: kafka-1:9092,kafka-2:9092,kafka-3:9092
+      KAFKA_BOOTSTRAP_SERVERS: kafka-1:9092
       AWS_REGION: ${AWS_REGION}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
@@ -155,7 +155,7 @@ services:
     container_name: consumer-notifications
     environment:
       PORT: 8082
-      KAFKA_BOOTSTRAP_SERVERS: kafka-1:9092,kafka-2:9092,kafka-3:9092
+      KAFKA_BOOTSTRAP_SERVERS: kafka-1:9092
       KAFKA_GROUP_ID: "NotificacionesTable"
       KAFKA_TOPIC: "payment.initiated"
       NOTIFICATION_API_KEY: ${NOTIFICATION_API_KEY}
@@ -177,7 +177,7 @@ services:
     container_name: consumer-analytics
     environment:
       PORT: 8082
-      KAFKA_BOOTSTRAP_SERVERS: kafka-1:9092,kafka-2:9092,kafka-3:9092
+      KAFKA_BOOTSTRAP_SERVERS: kafka-1:9092
       AWS_REGION: ${AWS_REGION}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
